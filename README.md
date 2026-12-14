@@ -13,14 +13,16 @@ Both are small local web apps with the same UI, tools and guardrails.
 ![OrganiserUsingOllamaModels after a run: 139 files sorted by qwen3:14b, with confidential files approved into Confidential/](docs/organiser-using-ollama-result.png)
 
 *`OrganiserUsingOllamaModels` with `qwen3:14b` on a real Downloads folder: 139 files in
-about 110 s. The confidential check flagged 7 test files, and each move to
-`Confidential/` was approved in the UI. The local model left 48 files in `Other/`;
+about 110 s. For this run I added 7 test files with fake credentials; the
+confidential check flagged all of them, and each move to `Confidential/` was
+approved in the UI. The local model left 48 files in `Other/`;
 see [Claude vs a local model](#claude-vs-a-local-model-same-harness-rules-different-quality).*
 
 ![OrganiserUsingClaude after a run: 132 files sorted into 11 folders in 145 tool calls](docs/organiser-using-claude-result.png)
 
-*`OrganiserUsingClaude` on the same kind of folder: 132 files sorted into 11 folders in 145
-tool calls; the resulting folders are on the right. Personal file names are redacted.*
+*`OrganiserUsingClaude` on the same folder, before the test credential files were
+added: 132 files sorted into 11 folders in 145 tool calls; the resulting folders
+are on the right. Personal file names are redacted.*
 
 ## What the agent does
 
@@ -71,7 +73,7 @@ that is code. The model only decides how good the sorting is:
 | | Claude (Anthropic API) | `qwen3:14b` on a 16 GB GPU (Ollama) |
 | --- | --- | --- |
 | Task shape | One task: "organize this folder" | The app splits it into small jobs |
-| Real folder (~135 files) | 11 topic folders (Banking & Loans, Taxes & ZUS, Health…) | 48 of 139 files in `Other/` |
+| The same real folder (132 files, +7 test credential files for Ollama) | 11 topic folders (Banking & Loans, Taxes & ZUS, Health…) | 48 of 139 files in `Other/` |
 | Why | Broad knowledge: recognizes Polish bank statements, tax and insurance forms | Sorts what the name makes obvious; needs hints for Polish and abbreviations |
 | Cost | Paid per token, needs an API key | Free and private, runs offline |
 
