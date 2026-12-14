@@ -1,0 +1,16 @@
+{
+  "name": "organiser-using-ollama-models",
+  "version": "1.0.0",
+  "description": "Local web app: OpenWorker agent that organizes a folder",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.mjs"
+  },
+  "type": "module",
+  "dependencies": {
+    "@openworkerai/harness-sdk": "0.1.0-beta.6"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.9"
+  }
+}

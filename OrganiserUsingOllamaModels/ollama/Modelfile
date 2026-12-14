@@ -1,0 +1,5 @@
+# Qwen3 14B with a larger context window. The harness talks to Ollama through
+# its OpenAI-compatible API, which ignores per-request num_ctx, so it is set here.
+# Create with: ollama create qwen3-14b-24k -f ollama/Modelfile
+FROM qwen3:14b
+PARAMETER num_ctx 24576

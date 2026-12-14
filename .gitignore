@@ -1,0 +1,9 @@
+node_modules/
+.env
+.state/
+*.log
+test-folder/
+
+# Third-party coding skill (no license to redistribute); install it with npx, see README.
+.claude/skills/openworker-harness-builder/
+.claude/settings.local.json

@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>File Organizer</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2330; --muted:#667085; --line:#e4e7ec; --accent:#3b5bdb; --ok:#2f9e44; --bad:#e03131; --run:#f08c00; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14161b; --card:#1c1f26; --ink:#e6e8ee; --muted:#98a2b3; --line:#2c313c; --accent:#748ffc; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:960px; margin:0 auto; padding:32px 20px 64px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 24px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin-bottom:16px; }
+  form { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  label { font-weight:600; }
+  input { flex:1; min-width:240px; font:inherit; padding:9px 11px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); }
+  button { font:inherit; font-weight:600; padding:9px 18px; border-radius:8px; border:0; cursor:pointer; background:var(--accent); color:#fff; }
+  button.secondary { background:transparent; color:var(--ink); border:1px solid var(--line); }
+  button:disabled { opacity:.5; cursor:default; }
+  .hint { color:var(--muted); font-size:13px; margin-top:8px; }
+  .error { color:var(--bad); font-weight:600; }
+  h2 { font-size:15px; margin:0 0 10px; display:flex; align-items:center; gap:8px; }
+  .phase { color:var(--muted); font-size:13px; font-weight:400; }
+  .count { color:var(--muted); font-weight:400; font-size:13px; }
+  ol#tools { list-style:none; margin:0; padding:0; max-height:460px; overflow:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+  ol#tools li { display:grid; grid-template-columns:18px 140px 1fr; gap:8px; padding:5px 2px; border-top:1px solid var(--line); }
+  ol#tools li:first-child { border-top:0; }
+  .dot { width:9px; height:9px; border-radius:50%; margin-top:5px; background:var(--run); }
+  li.ok .dot { background:var(--ok); } li.bad .dot { background:var(--bad); } li.sys .dot { background:var(--muted); }
+  .name { font-weight:600; }
+  .args { word-break:break-all; }
+  .res { color:var(--muted); display:block; }
+  li.bad .res { color:var(--bad); }
+  details summary { cursor:pointer; color:var(--muted); font-size:13px; }
+  #flattenLog { font:12px/1.4 ui-monospace, Consolas, monospace; max-height:200px; overflow:auto; margin:6px 0 0; padding:0; list-style:none; }
+  #summary { white-space:pre-wrap; }
+  .folders { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .folder { border:1px solid var(--line); border-radius:8px; padding:6px 10px; font-size:13px; }
+  .hidden { display:none; }
+  .tag { display:inline-block; font-size:11px; font-weight:700; padding:0 6px; border-radius:4px; margin-left:6px; color:#fff; }
+  .tag.blocked { background:var(--bad); } .tag.redacted { background:var(--run); }
+  li.ask { background:color-mix(in srgb, var(--run) 12%, transparent); }
+  li.ask .dot { background:var(--run); }
+  .approval { margin-top:6px; font-family:system-ui, sans-serif; font-size:13px; }
+  .approval p { margin:2px 0 6px; }
+  .approval button { padding:5px 12px; font-size:13px; margin-right:6px; }
+  #scanLog { font:12px/1.4 ui-monospace, Consolas, monospace; margin:6px 0 0; padding:0; list-style:none; }
+  .folder.conf { border-color:var(--bad); }
+</style>
+</head>
+<body>
+<main>
+  <h1>File Organizer</h1>
+  <p class="sub">Flattens a folder, then a local Ollama model sorts every file into subfolders.</p>
+
+  <div class="card">
+    <form id="form">
+      <label for="dir">Folder</label>
+      <input id="dir" name="dir" autocomplete="off" spellcheck="false">
+      <button id="go" type="submit">Organize</button>
+      <button id="stop" type="button" class="secondary hidden">Stop</button>
+    </form>
+    <div class="hint" id="hint">Relative names are resolved from your home folder.</div>
+  </div>
+
+  <div class="card hidden" id="flattenCard">
+    <h2>1 · Flatten <span class="count" id="flattenCount"></span></h2>
+    <details><summary>Show moved files and removed folders</summary><ul id="flattenLog"></ul></details>
+  </div>
+
+  <div class="card hidden" id="scanCard">
+    <h2>2 · Confidential check <span class="count" id="scanCount"></span></h2>
+    <ul id="scanLog"></ul>
+  </div>
+
+  <div class="card hidden" id="toolsCard">
+    <h2>3 · Agent tool calls <span class="count" id="toolCount"></span> <span class="phase" id="phase"></span></h2>
+    <ol id="tools"></ol>
+  </div>
+
+  <div class="card hidden" id="resultCard">
+    <h2>Result</h2>
+    <div class="hint" style="margin:0 0 4px">Agent's summary (may be inaccurate — the folder list below is the actual result):</div>
+    <div id="summary"></div>
+    <div class="folders" id="folders"></div>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const toolRows = new Map();
+let busy = false;
+
+fetch('/api/config').then(r => r.json()).then(cfg => {
+  $('dir').value = cfg.defaultDirectory;
+  $('hint').textContent = `Relative names are resolved from ${cfg.home}. Model: ${cfg.model}.`;
+  if (cfg.error) { $('hint').textContent = cfg.error; $('hint').className = 'hint error'; }
+});
+
+function setBusy(value) {
+  busy = value;
+  $('go').disabled = value; $('dir').disabled = value;
+  $('stop').classList.toggle('hidden', !value);
+}
+
+function addSystemRow(name, text, cls = 'sys') {
+  const li = el('li', cls);
+  li.append(el('span', 'dot'), el('span', 'name', name), el('span', 'args', text));
+  $('tools').append(li);
+  li.scrollIntoView({ block: 'nearest' });
+}
+
+function formatArgs(name, args) {
+  if (!args) return '';
+  if (name === 'move_file') return `${args.from}  →  ${args.to}`;
+  if (name === 'move_files' && Array.isArray(args.moves)) {
+    const byFolder = {};
+    for (const m of args.moves) byFolder[m.folder] = (byFolder[m.folder] ?? 0) + 1;
+    return `${args.moves.length} files → ` + Object.entries(byFolder).map(([f, n]) => `${f} (${n})`).join(', ');
+  }
+  if (name === 'list_directory') return args.path + (args.offset ? ` (offset ${args.offset})` : '');
+  return args.path ?? JSON.stringify(args);
+}
+
+function onTool(event) {
+  const key = `${event.sessionId}/${event.turnId}/${event.callId}`;
+  let row = toolRows.get(key);
+  if (!row) {
+    const li = el('li');
+    const args = el('span', 'args');
+    const res = el('span', 'res');
+    args.append(document.createTextNode(''), res);
+    li.append(el('span', 'dot'), el('span', 'name', event.name), args);
+    $('tools').append(li);
+    row = { li, args, res };
+    toolRows.set(key, row);
+    $('toolCount').textContent = `(${toolRows.size})`;
+  }
+  if (event.phase === 'start') row.args.firstChild.textContent = formatArgs(event.name, event.args);
+  else {
+    row.li.className = event.ok ? 'ok' : 'bad';
+    row.res.textContent = event.summary ?? '';
+    if (event.guard) row.res.prepend(el('span', `tag ${event.guard}`, event.guard === 'blocked' ? 'BLOCKED' : 'REDACTED'), ' ');
+  }
+  row.li.scrollIntoView({ block: 'nearest' });
+}
+
+function showApproval(event) {
+  $('toolsCard').classList.remove('hidden');
+  const li = el('li', 'ask');
+  const box = el('div', 'approval');
+  const flag = event.flag;
+  box.append(el('p', null, `Move "${event.path}" to Confidential/?`));
+  box.append(el('p', 'res', flag ? `Flagged because: ${flag.reason}` : 'Not flagged by the scanner — the agent chose this.'));
+  if (event.agentReason) box.append(el('p', 'res', `Agent's reason: ${event.agentReason}`));
+  const yes = el('button', null, 'Yes, it is confidential');
+  const no = el('button', 'secondary', 'No — false positive');
+  const answer = allow => {
+    yes.disabled = no.disabled = true;
+    li.className = allow ? 'ok' : 'bad';
+    box.append(el('p', 'res', allow ? 'Approved' : 'Rejected — will be organized normally'));
+    fetch('/api/approve', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: event.id, allow }) });
+  };
+  yes.onclick = () => answer(true); no.onclick = () => answer(false);
+  box.append(yes, no);
+  li.append(el('span', 'dot'), el('span', 'name', 'approval needed'), box);
+  $('tools').append(li);
+  li.scrollIntoView({ block: 'center' });
+  $('phase').textContent = '· waiting for your approval';
+}
+
+let flattenMoved = 0, flattenRemoved = 0;
+function handle(event) {
+  switch (event.type) {
+    case 'start':
+      $('hint').textContent = `Organizing ${event.root}`; break;
+    case 'phase':
+      if (event.phase === 'flatten') $('flattenCard').classList.remove('hidden');
+      else if (event.phase === 'scan') $('scanCard').classList.remove('hidden');
+      else { $('toolsCard').classList.remove('hidden'); $('phase').textContent = '· ' + event.label; }
+      if (event.phase === 'fallback') addSystemRow('fallback', event.label);
+      break;
+    case 'flatten-move':
+      flattenMoved++; $('flattenLog').append(el('li', null, `moved   ${event.from}  →  ${event.to}`)); break;
+    case 'flatten-rmdir':
+      flattenRemoved++; $('flattenLog').append(el('li', null, `removed ${event.path}/`)); break;
+    case 'flatten-error':
+      $('flattenLog').append(el('li', 'error', `${event.path}: ${event.message}`)); break;
+    case 'flatten-done':
+      $('flattenCount').textContent = `· ${event.moved} file(s) moved to the root, ${event.removed} folder(s) removed` + (event.skipped ? `, ${event.skipped} skipped` : ''); break;
+    case 'tool': onTool(event); break;
+    case 'confidential-move':
+      $('scanLog').append(el('li', null, `🔒 ${event.from}  →  ${event.to}  (${event.reason})`)); break;
+    case 'flagged':
+      $('scanLog').append(el('li', null, `⚠ ${event.path}: ${event.reason} — needs your approval`)); break;
+    case 'scan-error':
+      $('scanLog').append(el('li', 'error', `${event.path}: ${event.message}`)); break;
+    case 'scan-done':
+      $('scanCount').textContent = `· ${event.moved} moved to Confidential/, ${event.flagged} flagged for review`; break;
+    case 'approval': showApproval(event); break;
+    case 'job-error': addSystemRow('model error', `${event.label}: ${event.message}`, 'bad'); break;
+    case 'approval-auto-deny': addSystemRow('guardrail', `${event.path}: you already said it is not confidential — denied automatically`, 'bad'); break;
+    case 'approval-result': $('phase').textContent = '· agent is organizing files'; break;
+    case 'waiting': $('phase').textContent = `· agent thinking (${Math.round(event.elapsedMs / 1000)}s)`; break;
+    case 'text':
+      if (event.text) { $('resultCard').classList.remove('hidden'); $('summary').textContent = event.text; }
+      break;
+    case 'fallback-move': addSystemRow('fallback', `${event.from}  →  ${event.to}`, 'ok'); break;
+    case 'fallback-error': addSystemRow('fallback', `${event.path}: ${event.message}`, 'bad'); break;
+    case 'done':
+      $('phase').textContent = '· done';
+      $('resultCard').classList.remove('hidden');
+      if (event.message) $('summary').textContent = event.message;
+      $('folders').replaceChildren(...event.folders.map(f => el('span', f.confidential ? 'folder conf' : 'folder', `${f.confidential ? '🔒' : '📁'} ${f.name} · ${f.files}`)));
+      if (event.remaining) $('folders').append(el('span', 'folder error', `${event.remaining} file(s) still at the root`));
+      break;
+    case 'error':
+      $('resultCard').classList.remove('hidden');
+      $('folders').replaceChildren(el('span', 'error', event.message));
+      $('phase').textContent = '· stopped';
+      break;
+  }
+}
+
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (busy) return;
+  const directory = $('dir').value;
+  const check = await (await fetch('/api/resolve', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ directory }) })).json();
+  if (check.error) { $('hint').textContent = check.error; $('hint').className = 'hint error'; return; }
+  $('hint').className = 'hint';
+  if (!confirm(`Organize ${check.path}?\n\nEvery file in its subfolders will be moved to the top level, the old subfolders deleted, and then all files sorted into new folders. This cannot be undone automatically.`)) return;
+
+  toolRows.clear(); flattenMoved = flattenRemoved = 0;
+  for (const id of ['tools', 'flattenLog', 'scanLog', 'folders']) $(id).replaceChildren();
+  $('scanCount').textContent = '';
+  $('summary').textContent = ''; $('flattenCount').textContent = ''; $('toolCount').textContent = ''; $('phase').textContent = '';
+  for (const id of ['flattenCard', 'scanCard', 'toolsCard', 'resultCard']) $(id).classList.add('hidden');
+  setBusy(true);
+  try {
+    const response = await fetch('/api/organize', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ directory }) });
+    if (!response.ok) { handle({ type: 'error', message: (await response.json().catch(() => ({}))).error ?? `HTTP ${response.status}` }); return; }
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += value;
+      let nl;
+      while ((nl = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, nl); buffer = buffer.slice(nl + 1);
+        if (line) handle(JSON.parse(line));
+      }
+    }
+  } catch (error) {
+    handle({ type: 'error', message: error.message });
+  } finally { setBusy(false); }
+});
+
+$('stop').addEventListener('click', () => fetch('/api/cancel', { method: 'POST' }));
+</script>
+</body>
+</html>
