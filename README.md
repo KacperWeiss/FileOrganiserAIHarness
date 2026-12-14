@@ -10,17 +10,17 @@ harnesses, so they can be compared side by side.
 
 Both are small local web apps with the same UI, tools and guardrails.
 
-![OrganiserUsingClaude after a run: 132 files sorted into 11 folders in 145 tool calls](docs/organiser-using-claude-result.png)
-
-*`OrganiserUsingClaude` after a real run: 132 files sorted into 11 folders in 145
-tool calls; the resulting folders are on the right. Personal file names are redacted.*
-
 ![OrganiserUsingOllamaModels after a run: 139 files sorted by qwen3:14b, with confidential files approved into Confidential/](docs/organiser-using-ollama-result.png)
 
-*`OrganiserUsingOllamaModels` with `qwen3:14b` on the same kind of folder: 139 files in
+*`OrganiserUsingOllamaModels` with `qwen3:14b` on a real Downloads folder: 139 files in
 about 110 s. The confidential check flagged 7 test files, and each move to
 `Confidential/` was approved in the UI. The local model left 48 files in `Other/`;
 see [Claude vs a local model](#claude-vs-a-local-model-same-harness-rules-different-quality).*
+
+![OrganiserUsingClaude after a run: 132 files sorted into 11 folders in 145 tool calls](docs/organiser-using-claude-result.png)
+
+*`OrganiserUsingClaude` on the same kind of folder: 132 files sorted into 11 folders in 145
+tool calls; the resulting folders are on the right. Personal file names are redacted.*
 
 ## What the agent does
 
